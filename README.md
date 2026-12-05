@@ -36,6 +36,9 @@ pip install -r requirements.txt
 ## Run
 
 ```bash
+# run the web interface
+py web.py
+
 # Search by query
 python main.py --query "cloud computing startups in Europe"
 
