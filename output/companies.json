@@ -1,0 +1,21 @@
+[
+  {
+    "name": "nike",
+    "website": "https://www.nike.com/",
+    "emails": [],
+    "phones": [],
+    "linkedin": "",
+    "twitter": "",
+    "address": "",
+    "description": "American athletic equipment company",
+    "founded": "1964",
+    "services": [],
+    "industry": "",
+    "tech_stack": [],
+    "focus_areas": [],
+    "sources": [
+      "wikidata"
+    ],
+    "status": "ok"
+  }
+]

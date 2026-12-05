@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Company Scraper</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style type="text/tailwindcss">
+  /* ── Plain CSS (passes through, no @apply) ── */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+  .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .clamp-2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .log-err { color: #f87171; }
+  .log-ok  { color: #34d399; }
+  .log-sum { color: #fbbf24; font-weight: 600; }
+
+  /* ── Components (all @apply rules live here) ── */
+  @layer components {
+    .shad-card {
+      @apply rounded-xl border border-slate-200 bg-white text-slate-900 shadow-sm;
+    }
+    .shad-card-header {
+      @apply flex flex-col space-y-1 p-5 pb-3 border-b border-slate-100;
+    }
+    .shad-card-title {
+      @apply text-base font-semibold leading-none tracking-tight;
+    }
+    .shad-card-description {
+      @apply text-sm text-slate-500;
+    }
+    .shad-card-content {
+      @apply p-5 pt-4;
+    }
+    .shad-textarea {
+      @apply flex min-h-[120px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 ring-offset-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .shad-button {
+      @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium shadow-sm ring-offset-white transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+    }
+    .shad-button-primary {
+      @apply bg-indigo-600 text-white hover:bg-indigo-700 border-transparent shadow-md;
+    }
+    .shad-button-outline {
+      @apply hover:bg-slate-50 hover:text-slate-900;
+    }
+
+    /* Segmented control */
+    .seg {
+      @apply inline-flex items-center rounded-lg bg-slate-100 p-1;
+    }
+    .seg-opt {
+      @apply rounded-md px-4 py-1.5 text-sm font-medium transition-all cursor-pointer select-none;
+    }
+    .seg-active {
+      @apply bg-white text-indigo-600 shadow-sm border border-indigo-200;
+    }
+    .seg-inactive {
+      @apply text-slate-600 hover:bg-slate-200 border border-transparent;
+    }
+
+    /* Badges (always used as "badge badge-x") */
+    .badge {
+      @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold;
+    }
+    .badge-idle    { @apply border-slate-200 bg-slate-50 text-slate-600; }
+    .badge-run     { @apply border-amber-200 bg-amber-50 text-amber-700; }
+    .badge-done    { @apply border-green-200 bg-green-50 text-green-700; }
+    .badge-error   { @apply border-red-200 bg-red-50 text-red-700; }
+    .badge-ok      { @apply border-green-200 bg-green-50 text-green-700; }
+    .badge-partial { @apply border-amber-200 bg-amber-50 text-amber-700; }
+
+    .pulse-dot {
+      @apply w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse;
+    }
+
+    /* Terminal */
+    .term-bar {
+      @apply flex items-center justify-between px-3 py-2 bg-[#1e293b] border-b border-slate-700 rounded-t-lg;
+    }
+    .term-body {
+      @apply flex-1 overflow-y-auto p-3 text-[11px] leading-relaxed text-slate-300 whitespace-pre-wrap;
+    }
+    .term-dot { @apply w-2.5 h-2.5 rounded-full; }
+
+    /* Alerts (used as "alert-box alert-red") */
+    .alert-box {
+      @apply rounded-lg border px-4 py-3 text-sm font-medium;
+    }
+    .alert-red {
+      @apply border-red-200 bg-red-50 text-red-700;
+    }
+
+    /* Table */
+    .th {
+      @apply sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500;
+    }
+    .td {
+      @apply border-b border-slate-100 px-3 py-2.5 align-middle;
+    }
+    .tr { @apply hover:bg-slate-50/70 transition-colors; }
+
+    .chip {
+      @apply inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600;
+    }
+
+    .input-suffix {
+      @apply flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-indigo-500/40 focus-within:border-transparent;
+    }
+
+    .spinner {
+      @apply w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin;
+    }
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+<div class="max-w-7xl mx-auto px-6 py-8">
+
+  <!-- ═══ Header ═══ -->
+  <header class="flex items-center justify-between mb-6">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-indigo-100">
+        <i data-lucide="search" class="w-5 h-5 text-indigo-600"></i>
+      </div>
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Company Scraper</h1>
+        <p class="text-sm text-slate-500">Discover company data from names, URLs, or a search query</p>
+      </div>
+    </div>
+    <span id="badge" class="badge badge-idle">Idle</span>
+  </header>
+
+  <!-- ═══ Run Scraper Card ═══ -->
+  <section class="shad-card mb-6">
+    <div class="shad-card-header">
+      <div class="flex items-center gap-2">
+        <i data-lucide="settings-2" class="w-4 h-4 text-slate-400"></i>
+        <h2 class="shad-card-title">Run scraper</h2>
+      </div>
+      <p class="shad-card-description">Enter company names, URLs, or a search query. Results are saved to <code class="mono text-xs bg-slate-100 px-1 rounded">output/</code>.</p>
+    </div>
+    <div class="shad-card-content grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left: Mode + Input -->
+      <div class="lg:col-span-8 space-y-4">
+        <div class="space-y-1.5">
+          <label class="text-sm font-medium text-slate-700">Mode</label>
+          <div class="seg" id="seg">
+            <button class="seg-opt seg-active" data-mode="names" type="button">Names</button>
+            <button class="seg-opt seg-inactive" data-mode="urls" type="button">URLs</button>
+            <button class="seg-opt seg-inactive" data-mode="query" type="button">Query</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="input" class="text-sm font-medium text-slate-700">Input</label>
+          <textarea id="input" class="shad-textarea mono" placeholder="Zoho&#10;Freshworks&#10;Infosys" spellcheck="false"></textarea>
+          <p class="text-xs text-slate-400">One value per line</p>
+          <p id="inputErr" class="hidden text-xs text-red-600 font-medium"></p>
+        </div>
+
+        <!-- Query mode note -->
+        <div id="qNote" class="hidden items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+          <p class="text-sm text-amber-800">Query mode may return 0 results due to search-engine anti-bot limits. Names or URLs are more reliable.</p>
+        </div>
+      </div>
+
+      <!-- Right: Delay + Append + Run -->
+      <div class="lg:col-span-4 space-y-4">
+        <div class="space-y-1.5">
+          <label for="delay" class="text-sm font-medium text-slate-700">Delay</label>
+          <div class="input-suffix">
+            <input id="delay" type="number" value="2" min="0" step="0.5" class="flex-1 border-0 bg-transparent text-sm focus:outline-none focus:ring-0 p-0" />
+            <span class="text-xs text-slate-400 font-medium shrink-0">sec</span>
+          </div>
+          <p class="text-xs text-slate-400">Time between HTTP requests</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="append" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span class="text-sm font-medium text-slate-700">Append to output</span>
+          </label>
+          <p class="text-xs text-slate-400">Merge with existing results instead of overwriting</p>
+        </div>
+
+        <button id="run" class="shad-button shad-button-primary w-full" type="button">
+          <span id="runIcon"><i data-lucide="play" class="w-4 h-4"></i></span>
+          <span id="runLabel">Run scraper</span>
+        </button>
+
+        <!-- Alert area -->
+        <div id="alert" class="hidden alert-box alert-red"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══ Terminal + Results ═══ -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Terminal -->
+    <div class="lg:col-span-5">
+      <div class="shad-card flex flex-col h-[560px] overflow-hidden">
+        <div class="shad-card-header">
+          <div class="flex items-center gap-2">
+            <i data-lucide="terminal" class="w-4 h-4 text-slate-400"></i>
+            <h2 class="shad-card-title">Terminal</h2>
+          </div>
+        </div>
+        <div class="term-bar">
+          <div class="flex gap-1.5">
+            <span class="term-dot bg-red-500"></span>
+            <span class="term-dot bg-amber-400"></span>
+            <span class="term-dot bg-emerald-500"></span>
+          </div>
+          <span class="text-[10px] text-slate-500 mono">main.py</span>
+        </div>
+        <div class="term-body mono bg-[#0b1020]" id="term"></div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div class="lg:col-span-7">
+      <div class="shad-card flex flex-col h-[560px] overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div class="flex items-center gap-2">
+            <i data-lucide="table" class="w-4 h-4 text-slate-400"></i>
+            <h2 class="shad-card-title">Results</h2>
+            <span id="count" class="badge badge-idle ml-1">0</span>
+          </div>
+          <div class="flex gap-2">
+            <button id="dlCsv" class="shad-button shad-button-outline text-xs" disabled>
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
+            </button>
+            <button id="dlJson" class="shad-button shad-button-outline text-xs" disabled>
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> JSON
+            </button>
+          </div>
+        </div>
+
+        <!-- Empty state -->
+        <div id="empty" class="flex-1 flex flex-col items-center justify-center gap-2 text-slate-400">
+          <i data-lucide="inbox" class="w-10 h-10 opacity-40"></i>
+          <p class="text-sm font-medium text-slate-500">No results yet</p>
+          <p class="text-xs">Run the scraper to see companies here</p>
+        </div>
+
+        <!-- Table -->
+        <div id="tableWrap" class="hidden flex-1 overflow-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr>
+                <th class="th">Name</th>
+                <th class="th" style="min-width:180px">Website</th>
+                <th class="th" style="min-width:200px">Description</th>
+                <th class="th">Founded</th>
+                <th class="th">Industry</th>
+                <th class="th">Tech stack</th>
+                <th class="th">Sources</th>
+                <th class="th">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ═══════════════ State ═══════════════ */
+const S = { mode: "names", running: false, pollId: null, logLen: 0 };
+
+/* ═══════════════ Elements ═══════════════ */
+const $ = (id) => document.getElementById(id);
+const els = {
+  badge: $("badge"), seg: $("seg"), input: $("input"), inputErr: $("inputErr"),
+  qNote: $("qNote"), delay: $("delay"), append: $("append"),
+  run: $("run"), runIcon: $("runIcon"), runLabel: $("runLabel"), alert: $("alert"),
+  term: $("term"), count: $("count"), tbody: $("tbody"),
+  empty: $("empty"), tableWrap: $("tableWrap"),
+  dlCsv: $("dlCsv"), dlJson: $("dlJson"),
+};
+
+const PLACEHOLDER = {
+  names: "Zoho\nFreshworks\nInfosys",
+  urls:  "https://www.zoho.com\nhttps://www.python.org",
+  query: "SaaS companies in Chennai",
+};
+
+/* ═══════════════ Utils ═══════════════ */
+function esc(s) {
+  if (s == null) return "";
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function setBadge(state) {
+  const map = { idle: "badge-idle", running: "badge-run", done: "badge-done", error: "badge-error" };
+  const label = state.charAt(0).toUpperCase() + state.slice(1);
+  els.badge.className = `badge ${map[state] || "badge-idle"}`;
+  els.badge.innerHTML = state === "running"
+    ? `<span class="pulse-dot"></span> ${label}`
+    : label;
+}
+
+function setLoading(on) {
+  S.running = on;
+  els.run.disabled = on;
+  els.runIcon.innerHTML = on
+    ? '<span class="spinner"></span>'
+    : '<i data-lucide="play" class="w-4 h-4"></i>';
+  els.runLabel.textContent = on ? "Running…" : "Run scraper";
+  lucide.createIcons();
+}
+
+function showErr(msg) {
+  els.inputErr.textContent = msg;
+  els.inputErr.classList.remove("hidden");
+  els.input.classList.add("border-red-400", "focus:ring-red-400/40");
+}
+
+function clearErr() {
+  els.inputErr.classList.add("hidden");
+  els.input.classList.remove("border-red-400", "focus:ring-red-400/40");
+}
+
+function showAlert(msg) {
+  els.alert.textContent = msg;
+  els.alert.classList.remove("hidden");
+  clearTimeout(els.alert._t);
+  els.alert._t = setTimeout(() => els.alert.classList.add("hidden"), 5000);
+}
+
+function clearAlert() {
+  els.alert.classList.add("hidden");
+}
+
+function setMode(mode) {
+  S.mode = mode;
+  els.seg.querySelectorAll("button").forEach((b) => {
+    const active = b.dataset.mode === mode;
+    b.classList.toggle("seg-active", active);
+    b.classList.toggle("seg-inactive", !active);
+  });
+  els.input.placeholder = PLACEHOLDER[mode] || "";
+  els.qNote.classList.toggle("hidden", mode !== "query");
+  els.qNote.classList.toggle("flex", mode === "query");
+}
+
+function addLog(line) {
+  const div = document.createElement("div");
+  const low = line.toLowerCase();
+  if (low.startsWith("--- summary") || low.startsWith("processed")) div.className = "log-sum";
+  else if (/(fail|error|warn|403)/.test(low) && !/:\s*0$/.test(low)) div.className = "log-err";
+  else if (/\bok\b/.test(low)) div.className = "log-ok";
+  div.textContent = line;
+  els.term.appendChild(div);
+  els.term.scrollTop = els.term.scrollHeight;
+}
+
+function resetResults() {
+  els.tbody.innerHTML = "";
+  els.empty.classList.remove("hidden");
+  els.tableWrap.classList.add("hidden");
+  els.count.textContent = "0";
+  els.count.className = "badge badge-idle ml-1";
+  els.dlCsv.disabled = true;
+  els.dlJson.disabled = true;
+}
+
+/* ═══════════════ Render ═══════════════ */
+function techChips(arr) {
+  if (!arr || !arr.length) return '<span class="text-slate-400">—</span>';
+  const show = arr.slice(0, 3).map((t) => `<span class="chip">${esc(t)}</span>`).join(" ");
+  const extra = arr.length > 3 ? ` <span class="chip">+${arr.length - 3}</span>` : "";
+  return show + extra;
+}
+
+function statusBadge(s) {
+  if (s === "ok") return '<span class="badge badge-ok">ok</span>';
+  if (s === "partial") return '<span class="badge badge-partial">partial</span>';
+  if (s && s.startsWith("error")) return '<span class="badge badge-error">error</span>';
+  return `<span class="badge badge-idle">${esc(s || "")}</span>`;
+}
+
+function websiteCell(url) {
+  const u = (url || "").trim();
+  if (/^https?:\/\//i.test(u)) {
+    return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"
+       class="text-indigo-600 hover:underline text-sm block truncate max-w-[200px]"
+       title="${esc(u)}">${esc(u)}</a>`;
+  }
+  return `<span class="text-slate-400 text-sm">${esc(u || "—")}</span>`;
+}
+
+function renderResults(data) {
+  const n = data.length;
+  els.count.textContent = `${n} ${n === 1 ? "company" : "companies"}`;
+  els.count.className = "badge badge-done ml-1";
+  els.empty.classList.add("hidden");
+  els.tableWrap.classList.remove("hidden");
+  els.tbody.innerHTML = "";
+
+  data.forEach((r) => {
+    const tr = document.createElement("tr");
+    tr.className = "tr";
+    const desc = r.description || "—";
+    const src  = (r.sources && r.sources.length) ? r.sources.join(", ") : "—";
+    tr.innerHTML = `
+      <td class="td font-medium text-slate-900 whitespace-nowrap">${esc(r.name || "")}</td>
+      <td class="td">${websiteCell(r.website)}</td>
+      <td class="td text-sm text-slate-600 clamp-2 max-w-[280px]" title="${esc(desc)}">${esc(desc)}</td>
+      <td class="td font-mono text-xs text-slate-500">${esc(r.founded || "—")}</td>
+      <td class="td text-sm text-slate-500">${esc(r.industry || "—")}</td>
+      <td class="td">${techChips(r.tech_stack)}</td>
+      <td class="td text-xs text-slate-500 truncate max-w-[90px]" title="${esc(src)}">${esc(src)}</td>
+      <td class="td">${statusBadge(r.status)}</td>`;
+    els.tbody.appendChild(tr);
+  });
+
+  els.dlCsv.disabled = false;
+  els.dlJson.disabled = false;
+}
+
+/* ═══════════════ API ═══════════════ */
+async function run() {
+  clearErr();
+  clearAlert();
+
+  const lines = (els.input.value || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const delay = parseFloat(els.delay.value);
+  const append = els.append.checked;
+
+  if (!lines.length) { showErr("Enter at least one company name, URL, or query."); return; }
+  if (isNaN(delay) || delay < 0) { showErr("Delay must be 0 or greater."); return; }
+
+  let res;
+  try {
+    res = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: S.mode, input: lines.join("\n"), delay, append }),
+    });
+  } catch {
+    showAlert("Cannot reach the scraper server. Make sure web.py is running.");
+    setBadge("error");
+    return;
+  }
+
+  let data = {};
+  try { data = await res.json(); } catch { /* non-JSON body */ }
+
+  if (res.status === 409) { showAlert("A job is already running. Please wait for it to finish."); return; }
+  if (!res.ok) { showAlert(data.error || "Failed to start scraper."); return; }
+
+  // Job actually started — only now clear previous output
+  els.term.innerHTML = "";
+  S.logLen = 0;
+  resetResults();
+
+  setLoading(true);
+  setBadge("running");
+  poll();
+}
+
+function poll() {
+  fetch("/api/status")
+    .then((r) => r.json())
+    .then((d) => {
+      d.log.slice(S.logLen).forEach(addLog);
+      S.logLen = d.log.length;
+      if (d.state === "done" || d.state === "error") {
+        setLoading(false);
+        setBadge(d.state);
+        if (d.state === "done") loadResults();
+      } else {
+        S.pollId = setTimeout(poll, 1000);
+      }
+    })
+    .catch(() => { setLoading(false); setBadge("error"); });
+}
+
+async function loadResults() {
+  try {
+    const res = await fetch("/api/results");
+    const data = await res.json();
+    if (Array.isArray(data)) renderResults(data);
+  } catch (e) { console.error(e); }
+}
+
+/* ═══════════════ Events ═══════════════ */
+els.run.addEventListener("click", run);
+els.dlCsv.addEventListener("click", () => { window.location.href = "/api/download/csv"; });
+els.dlJson.addEventListener("click", () => { window.location.href = "/api/download/json"; });
+els.seg.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-mode]");
+  if (btn) setMode(btn.dataset.mode);
+});
+els.input.addEventListener("input", clearErr);
+
+/* ═══════════════ Init ═══════════════ */
+setMode("names");
+setBadge("idle");
+lucide.createIcons();
+
+// Resume a running job after refresh, otherwise show existing results
+fetch("/api/status")
+  .then((r) => r.json())
+  .then((d) => {
+    const state = d.state || "idle";
+    setBadge(state);
+    (d.log || []).forEach(addLog);
+    S.logLen = (d.log || []).length;
+    if (state === "running") {
+      setLoading(true);
+      poll();
+    } else {
+      loadResults();
+    }
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

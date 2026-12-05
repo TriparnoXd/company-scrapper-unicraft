@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Example Domain",
+    "website": "https://example.com",
+    "emails": [],
+    "phones": [],
+    "linkedin": "",
+    "twitter": "",
+    "address": "",
+    "description": "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.",
+    "founded": "",
+    "services": [],
+    "industry": "",
+    "tech_stack": [
+      "Cloudflare"
+    ],
+    "focus_areas": [],
+    "status": "ok"
+  },
+  {
+    "name": "Python.org",
+    "website": "https://python.org",
+    "emails": [],
+    "phones": [],
+    "linkedin": "https://www.linkedin.com/company/python-software-foundation/",
+    "twitter": "https://twitter.com/ThePSF",
+    "address": "",
+    "description": "The official home of the Python Programming Language",
+    "founded": "",
+    "services": [],
+    "industry": "software",
+    "tech_stack": [
+      "jQuery"
+    ],
+    "focus_areas": [
+      "Get Started",
+      "Download",
+      "Docs",
+      "Jobs",
+      "Latest News"
+    ],
+    "status": "ok"
+  }
+]
