@@ -19,7 +19,7 @@ SKIP_DOMAINS = {
 
 def _is_aggregator(url: str) -> bool:
     """Return True if the URL belongs to a known aggregator domain."""
-    netloc = urlparse(url).netloc.lower().lstrip("www.")
+    netloc = urlparse(url).netloc.lower().removeprefix("www.")
     return any(netloc == d or netloc.endswith("." + d) for d in SKIP_DOMAINS)
 
 

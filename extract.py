@@ -103,7 +103,7 @@ def extract_basic(soup: BeautifulSoup, url: str) -> dict:
 
 def _is_twitter_url(href: str) -> bool:
     """Return True only when href's netloc is exactly twitter.com or x.com."""
-    netloc = urlparse(href).netloc.lower().lstrip("www.")
+    netloc = urlparse(href).netloc.lower().removeprefix("www.")
     return netloc in {"twitter.com", "x.com"}
 
 

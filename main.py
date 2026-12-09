@@ -103,6 +103,14 @@ def process_url(url: str, delay: float) -> dict:
     return record
 
 
+# Fields that represent genuinely extracted content — used to decide whether
+# a record should be merged/tagged as a source and whether it counts as "ok".
+CONTENT_FIELDS = [
+    "emails", "phones", "linkedin", "twitter", "address", "description",
+    "founded", "services", "industry", "tech_stack", "focus_areas",
+]
+
+
 def merge_record(base: dict, overlay: dict, source_label: str) -> dict:
     """Fill empty base fields from overlay and tag the source used."""
     for key, value in overlay.items():
@@ -124,8 +132,10 @@ def process_company(name: str, website: str = None, delay: float = 1.0) -> dict:
     if website:
         try:
             rec = process_url(website, delay=delay)
+            content = {key: rec.get(key) for key in CONTENT_FIELDS}
+            if any(value not in (None, "", []) for value in content.values()):
+                record = merge_record(record, content, "official")
             if rec.get("status") == "ok":
-                record = merge_record(record, rec, "official")
                 record["status"] = "ok"
                 return record
         except Exception as error:
@@ -147,7 +157,8 @@ def process_company(name: str, website: str = None, delay: float = 1.0) -> dict:
     except Exception as error:
         logger.warning("Wikipedia failed for %s: %s", name, error)
 
-    record["status"] = "ok" if (record.get("description") or record.get("website")) else "error: no data"
+    has_content = any(record.get(field) for field in CONTENT_FIELDS)
+    record["status"] = "ok" if has_content else "error: no data"
     return record
 
 

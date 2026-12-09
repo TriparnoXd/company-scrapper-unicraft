@@ -70,3 +70,31 @@ def test_process_url_partial_status_on_sparse_page():
 
     assert record["status"] == "partial"
     assert record["name"] == "Blank Corp"
+
+
+def test_process_company_error_when_nothing_found():
+    """process_company must not report 'ok' just because a website string was passed in."""
+    with patch("main.process_url", side_effect=Exception("connection refused")), \
+         patch("main.sources.wikidata", return_value={}), \
+         patch("main.sources.wikipedia", return_value={}):
+        record = main.process_company("Ghost Co", website="https://nonexistent.invalid")
+
+    assert record["status"] == "error: no data"
+    assert record["website"] == "https://nonexistent.invalid"
+
+
+def test_process_company_keeps_partial_official_data():
+    """A 'partial' official-site scrape must still contribute fields like tech_stack."""
+    partial_rec = main.empty_record("https://partial.com", status="partial")
+    partial_rec["tech_stack"] = ["WordPress"]
+    partial_rec["founded"] = "2010"
+
+    with patch("main.process_url", return_value=partial_rec), \
+         patch("main.sources.wikidata", return_value={}), \
+         patch("main.sources.wikipedia", return_value={}):
+        record = main.process_company("Partial Co", website="https://partial.com")
+
+    assert record["tech_stack"] == ["WordPress"]
+    assert record["founded"] == "2010"
+    assert record["status"] == "ok"
+    assert "official" in record["sources"]
