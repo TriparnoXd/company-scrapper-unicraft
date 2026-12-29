@@ -1,31 +1,28 @@
-# Company Discovery Web Scraper
+# Company Scraper
 
-A Python CLI tool that discovers companies and extracts structured information from the web.
-Given a search query or seed URLs, it extracts company name, contact info, social profiles,
-tech stack, and more — outputting clean CSV and JSON files.
+A small Python CLI and local web UI that pulls company info from websites, DuckDuckGo search, or Wikidata/Wikipedia and saves it to JSON and CSV.
 
-## Features Implemented
+![CLI Demo](docs/cli-demo.png)
 
-- **Level 1 — Basic Extraction**: Company name, website URL, emails, phone numbers
-- **Level 2 — Medium Extraction**: LinkedIn/Twitter links, address, description, founding year, services, industry
-- **Level 3 (partial) — Advanced**: Technology stack detection, focus areas
-- **Small-site crawler**: Follows up to 2 same-domain `about`/`contact` links per company
-- **Search**: DuckDuckGo HTML scraping (no API key needed)
-- **Input flexibility**: `--query`, `--urls`, or `--file`
-- **Rate limiting**: Configurable delay (default 1s) between requests
-- **Logging**: Console + `scraper.log` file
-- **Error handling**: One bad page never stops the whole run
-- **CLI**: argparse with `--help`, summary on completion
-- **Output**: CSV and JSON in `sample_output/`
-- **Tests**: `pytest` suite (no network in tests)
+## Files
 
-## Extraction Levels Chosen
+- `main.py` - CLI entry point; crawls up to 2 about/contact links per site
+- `fetch.py` - HTTP GET with delay, timeout, and basic HTML checks
+- `validate.py` - URL cleanup and domain deduplication
+- `search.py` - DuckDuckGo HTML search (skips aggregator sites)
+- `sources.py` - Wikidata and Wikipedia fallbacks for `--names`
+- `extract.py` - pulls name, emails, phones, socials, address, description, founded year, services, and industry
+- `techstack.py` - checks HTML and headers for common tech signatures and grabs focus areas from `<h2>` tags
+- `output.py` - reads, merges, and writes JSON/CSV files
+- `log.py` - logs `INFO` to console and `DEBUG` to `scraper.log`
+- `web.py`, `static/index.html` - local browser UI that runs `main.py` and streams logs
+- `tests/` - offline unit and integration tests
 
-| Level | Fields |
-|-------|--------|
-| Basic (Level 1) | name, website, emails, phones |
-| Medium (Level 2) | linkedin, twitter, address, description, founded, services, industry |
-| Advanced (Level 3, partial) | tech_stack, focus_areas |
+## Output Fields
+
+`name`, `website`, `emails`, `phones`, `linkedin`, `twitter`, `address`, `description`, `founded`, `services`, `industry`, `tech_stack`, `focus_areas`, `sources`, `status`
+
+List fields stay lists in JSON and get joined with `"; "` in CSV. Missing fields stay empty (`""` or `[]`).
 
 ## Setup
 
@@ -33,59 +30,63 @@ tech stack, and more — outputting clean CSV and JSON files.
 pip install -r requirements.txt
 ```
 
-## Run
+## Usage
+
+### CLI
 
 ```bash
-# run the web interface
-py web.py
+# Seed URLs
+python3 main.py --urls https://example.com https://python.org
 
-# Search by query
-python main.py --query "cloud computing startups in Europe"
+# Company names (uses Wikidata/Wikipedia)
+python3 main.py --names Freshworks PayPal
 
-# Provide seed URLs directly (writes to output/companies.csv + .json)
-python main.py --urls https://example.com https://python.org
+# DuckDuckGo search
+python3 main.py --query "cloud startups in Europe" --limit 5
 
-# Load URLs from a file
-python main.py --file my_urls.txt --delay 2.0
+# URLs from a file (one per line, # comments skipped)
+python3 main.py --file urls.txt --delay 2.0
 
-# Append results to the existing output file instead of overwriting
-python main.py --names Freshworks PayPal --append
+# Merge into existing output instead of overwriting
+python3 main.py --names Freshworks --append
 ```
-
-### CLI Options
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--query TEXT` | — | Search query (mutually exclusive with `--urls`/`--file`) |
-| `--urls URL...` | — | One or more seed URLs |
-| `--file FILE` | — | File with one URL per line |
-| `--limit N` | 10 | Max companies to scrape from search |
-| `--out DIR` | `output` | Output directory (single canonical dir; default: `output`) |
-| `--delay SECONDS` | 1.0 | Delay between HTTP requests |
-| `--append` | off | Merge into existing output instead of overwriting |
+| `--query TEXT` | none | Search query |
+| `--urls URL...` | none | One or more seed URLs |
+| `--names NAME...` | none | One or more company names |
+| `--file FILE` | none | File with one URL per line |
+| `--limit N` | `10` | Max search results for `--query` |
+| `--out DIR` | `output` | Output directory |
+| `--delay SEC` | `1.0` | Seconds to wait between requests |
+| `--append` | off | Merge with existing output |
 
-## Test
+Pass one of `--query`, `--urls`, `--names`, or `--file`.
+
+### Web UI
+
+```bash
+python3 web.py
+```
+
+Open `http://127.0.0.1:8000` to run scrapes, watch live logs, view results in a table, and download CSV or JSON.
+
+## Output
+
+Runs write `output/companies.json` and `output/companies.csv` by default (`output/` is gitignored). Use `--append` to merge new rows by website or name.
+
+Example output lives in [`sample_output/`](sample_output/).
+
+## Tests
 
 ```bash
 pytest -q
 ```
 
-## Sample Output
+## Notes
 
-See [`output/`](output/) for `companies.csv` and `companies.json`.
-
-All runs write to a single `output/` directory by default (overwriting the previous run). Use `--append` to merge new results into the existing file instead of overwriting.
-
-## Design Decisions & Assumptions
-
-- **Search**: DuckDuckGo HTML endpoint (`html.duckduckgo.com/html/`) — no API key required.
-  Results depend on DuckDuckGo availability; `--urls` is the reliable fallback.
-- **Parsing**: BeautifulSoup with `html.parser` only — no JavaScript rendering (Selenium/Playwright are out of scope).
-- **Tech detection**: Heuristic signature matching against HTML text and response headers.
-- **Extraction**: Heuristics-based (regex, meta tags, JSON-LD, heading text) — not ML-based.
-- **Rate limiting**: Fixed 1-second delay between requests (`--delay` to change).
-- **robots.txt**: Not enforced (out of scope); noted here as an assumption.
-- **Competitors/market positioning**: Not implemented (out of scope per instructions).
-- **External enrichment APIs**: Not implemented (out of scope).
-- **Data format**: One flat `dict` per company; lists joined with `"; "` in CSV, kept as lists in JSON.
-- **Missing data**: Returns empty string or empty list — never invents data.
+- Uses `requests` and BeautifulSoup (`html.parser`), so JS-heavy sites may log a warning and return partial data.
+- No API keys needed.
+- DuckDuckGo sometimes rate-limits search requests, so `--urls` and `--names` are more reliable.
+- `robots.txt` is not enforced.

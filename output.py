@@ -1,9 +1,6 @@
-"""Write company records to CSV and JSON files."""
-
 import csv
 import json
 import os
-
 
 FIELDS = [
     "name", "website", "emails", "phones",
@@ -13,74 +10,70 @@ FIELDS = [
 ]
 
 
-def load_json(path: str) -> list[dict]:
-    """Load records from a JSON file, or return [] if missing/invalid."""
+def load_json(path):
     try:
-        with open(path, "r", encoding="utf-8") as file_handle:
-            data = json.load(file_handle)
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
         return data if isinstance(data, list) else []
     except (FileNotFoundError, json.JSONDecodeError):
         return []
 
 
-def _match_key(record: dict) -> str:
-    """Return a stable key to dedupe records: website preferred, else name."""
-    website = (record.get("website") or "").strip().lower()
-    name = (record.get("name") or "").strip().lower()
-    return website or name
+def merge_dedupe(existing, new_records):
+    merged = []
+    by_key = {}
 
-
-def merge_dedupe(existing: list[dict], new_records: list[dict]) -> list[dict]:
-    """Merge new records into existing, deduping by website/name."""
-    merged: list[dict] = []
-    seen: dict[str, int] = {}
-
-    for record in existing + new_records:
-        key = _match_key(record)
-        if key and key in seen:
-            idx = seen[key]
-            base = merged[idx]
-            for field in FIELDS:
-                value = record.get(field)
-                if value not in (None, "", []):
-                    base[field] = value
-            base_sources = set(base.get("sources", []))
-            for src in record.get("sources", []):
-                if src and src not in base_sources:
-                    base.setdefault("sources", []).append(src)
-                    base_sources.add(src)
-            if record.get("status") == "ok":
-                base["status"] = "ok"
-        else:
-            merged.append(dict(record))
+    for rec in existing + new_records:
+        key = (rec.get("website") or "").strip().lower() or (rec.get("name") or "").strip().lower()
+        if not key or key not in by_key:
+            merged.append(dict(rec))
             if key:
-                seen[key] = len(merged) - 1
+                by_key[key] = len(merged) - 1
+            continue
+
+        base = merged[by_key[key]]
+        for field in FIELDS:
+            if field == "sources":
+                continue
+            val = rec.get(field)
+            if val:
+                base[field] = val
+
+        sources = list(base.get("sources", []))
+        for src in rec.get("sources", []):
+            if src and src not in sources:
+                sources.append(src)
+        if sources:
+            base["sources"] = sources
+
+        if rec.get("status") == "ok":
+            base["status"] = "ok"
 
     return merged
 
 
-def write_json(records: list[dict], path: str) -> None:
-    """Write records to a JSON file with 2-space indentation."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as file_handle:
-        json.dump(records, file_handle, indent=2, ensure_ascii=False)
+def write_json(records, path):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(records, f, indent=2, ensure_ascii=False)
 
 
-def write_csv(records: list[dict], path: str) -> None:
-    """Write records to a CSV file, joining list values with '; '."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    flat_records = []
-    for record in records:
-        flat: dict = {}
-        for key in FIELDS:
-            value = record.get(key, "")
-            if isinstance(value, list):
-                flat[key] = "; ".join(str(v) for v in value)
-            else:
-                flat[key] = value
-        flat_records.append(flat)
+def write_csv(records, path):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
 
-    with open(path, "w", newline="", encoding="utf-8") as file_handle:
-        writer = csv.DictWriter(file_handle, fieldnames=FIELDS)
+    rows = []
+    for rec in records:
+        row = {}
+        for k in FIELDS:
+            val = rec.get(k, "")
+            row[k] = "; ".join(str(v) for v in val) if isinstance(val, list) else val
+        rows.append(row)
+
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()
-        writer.writerows(flat_records)
+        writer.writerows(rows)
