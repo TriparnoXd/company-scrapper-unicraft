@@ -1,53 +1,35 @@
-"""Polite HTTP GET with delay, timeout, content-type check, and error logging."""
-
 import time
 import requests
 from bs4 import BeautifulSoup
 from log import get_logger
 
 logger = get_logger()
-
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; CompanyScraper/1.0)"}
-
-# Pages with fewer than this many visible characters are likely JS-rendered shells.
-_JS_RENDER_THRESHOLD = 500
+MIN_TEXT_LEN = 500
 
 
-def get(url: str, delay: float = 1.0) -> tuple[BeautifulSoup | None, dict, str]:
-    """Fetch a URL politely and return (soup, response_headers, error).
-
-    Sleeps `delay` seconds before each request.
-    Returns (None, {}, error_message) on any failure.
-    """
+def get(url, delay=1.0):
     time.sleep(delay)
     try:
-        response = requests.get(url, headers=HEADERS, timeout=10)
-    except requests.RequestException as error:
-        error_type = type(error).__name__
-        message = f"network error: {error_type}"
-        logger.warning("FAIL %s — %s", url, message)
-        return None, {}, message
+        r = requests.get(url, headers=HEADERS, timeout=10)
+    except requests.RequestException as e:
+        msg = f"network error: {type(e).__name__}"
+        logger.warning("FAIL %s (%s)", url, msg)
+        return None, {}, msg
 
-    if response.status_code >= 400:
-        message = f"HTTP {response.status_code}"
-        logger.warning("FAIL %s — %s", url, message)
-        return None, dict(response.headers), message
+    headers = dict(r.headers)
+    if r.status_code >= 400:
+        msg = f"HTTP {r.status_code}"
+        logger.warning("FAIL %s (%s)", url, msg)
+        return None, headers, msg
 
-    content_type = response.headers.get("Content-Type", "")
-    if "html" not in content_type.lower():
-        message = "not html"
-        logger.warning("FAIL %s — %s", url, message)
-        return None, dict(response.headers), message
+    if "html" not in r.headers.get("Content-Type", "").lower():
+        logger.warning("FAIL %s (not html)", url)
+        return None, headers, "not html"
 
-    soup = BeautifulSoup(response.text, "html.parser")
-
-    visible_text_length = len(soup.get_text(strip=True))
-    if visible_text_length < _JS_RENDER_THRESHOLD:
-        logger.warning(
-            "WARN %s — only %d visible chars; page may require JS rendering",
-            url,
-            visible_text_length,
-        )
+    soup = BeautifulSoup(r.text, "html.parser")
+    if len(soup.get_text(strip=True)) < MIN_TEXT_LEN:
+        logger.warning("WARN %s (low visible text, might need JS)", url)
 
     logger.info("OK   %s", url)
-    return soup, dict(response.headers), ""
+    return soup, headers, ""

@@ -1,42 +1,31 @@
-"""Local web UI for the Company Discovery Web Scraper.
-
-Serves a single HTML page on 127.0.0.1:8000 and executes the existing
-scraper CLI as a subprocess, streaming its stdout live to the browser.
-"""
-
-import csv
-import io
 import json
 import os
 import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 
 HOST = "127.0.0.1"
 PORT = 8000
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
-
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
 ALLOWED_MODES = {"names", "urls", "query"}
 MAX_INPUT_CHARS = 5000
 
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
 
 class Job:
-    """Holds state for the single running scrape job."""
-
-    def __init__(self) -> None:
-        self.state = "idle"  # idle | running | done | error
-        self.log: list[str] = []
-        self.returncode: int | None = None
+    def __init__(self):
+        self.state = "idle"
+        self.log = []
+        self.returncode = None
         self.lock = threading.Lock()
-        self.process: subprocess.Popen | None = None
+        self.process = None
 
-    def clear(self) -> None:
+    def clear(self):
         self.state = "idle"
         self.log = []
         self.returncode = None
@@ -46,17 +35,15 @@ class Job:
 job = Job()
 
 
-def _append_log(line: str) -> None:
+def append_log(line):
     with job.lock:
         job.log.append(line.rstrip("\n"))
 
 
-def _run_scraper(args: list[str]) -> None:
-    """Execute the scraper CLI and stream output into job.log."""
-    job.state = "running"
+def run_scraper(args):
     cmd = [sys.executable, "-u", "main.py", *args]
-    _append_log(f"$ {' '.join(cmd)}")
-    _append_log("")
+    append_log(f"$ {' '.join(cmd)}")
+    append_log("")
 
     try:
         proc = subprocess.Popen(
@@ -69,16 +56,16 @@ def _run_scraper(args: list[str]) -> None:
         )
         job.process = proc
 
-        assert proc.stdout is not None
-        for raw in iter(proc.stdout.readline, ""):
-            if raw:
-                _append_log(raw)
+        if proc.stdout:
+            for line in iter(proc.stdout.readline, ""):
+                if line:
+                    append_log(line)
 
         proc.wait()
         job.returncode = proc.returncode
         job.state = "done" if proc.returncode == 0 else "error"
-    except Exception as exc:  # noqa: BLE001
-        _append_log(f"ERROR: {exc}")
+    except Exception as e:
+        append_log(f"ERROR: {e}")
         job.state = "error"
         job.returncode = -1
     finally:
@@ -86,13 +73,10 @@ def _run_scraper(args: list[str]) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """HTTP request handler for the local UI."""
-
-    def log_message(self, format, *args):  # noqa: A002
-        # Silence default request logging to keep console clean
+    def log_message(self, format, *args):
         return
 
-    def _send(self, status: int, body: bytes, content_type: str, filename: str | None = None) -> None:
+    def _send(self, status, body, content_type, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -102,15 +86,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_json(self, status: int, payload: dict) -> None:
+    def _send_json(self, status, payload):
         self._send(status, json.dumps(payload).encode("utf-8"), "application/json")
 
-    def do_GET(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/")
+    def _send_file(self, path, content_type, filename=None, not_found="no results yet"):
+        if not os.path.exists(path):
+            self._send_json(404, {"error": not_found})
+            return
+        with open(path, "rb") as f:
+            self._send(200, f.read(), content_type, filename=filename)
+
+    def do_GET(self):
+        path = urlparse(self.path).path.rstrip("/")
 
         if path in ("", "/"):
-            self._serve_static("index.html")
+            self._send_file(
+                os.path.join(STATIC_DIR, "index.html"),
+                "text/html; charset=utf-8",
+                not_found="file not found",
+            )
             return
 
         if path == "/api/status":
@@ -129,55 +123,46 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": "no results yet"})
                 return
             try:
-                with open(json_path, "r", encoding="utf-8") as fh:
-                    data = json.load(fh)
-            except (json.JSONDecodeError, OSError) as exc:
-                self._send_json(500, {"error": str(exc)})
+                with open(json_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            except (json.JSONDecodeError, OSError) as e:
+                self._send_json(500, {"error": str(e)})
                 return
             self._send_json(200, data)
             return
 
         if path == "/api/download/csv":
-            csv_path = os.path.join(OUTPUT_DIR, "companies.csv")
-            if not os.path.exists(csv_path):
-                self._send_json(404, {"error": "no results yet"})
-                return
-            with open(csv_path, "rb") as fh:
-                body = fh.read()
-            self._send(200, body, "text/csv", filename="companies.csv")
+            self._send_file(
+                os.path.join(OUTPUT_DIR, "companies.csv"),
+                "text/csv",
+                filename="companies.csv",
+            )
             return
 
         if path == "/api/download/json":
-            json_path = os.path.join(OUTPUT_DIR, "companies.json")
-            if not os.path.exists(json_path):
-                self._send_json(404, {"error": "no results yet"})
-                return
-            with open(json_path, "rb") as fh:
-                body = fh.read()
-            self._send(200, body, "application/json", filename="companies.json")
+            self._send_file(
+                os.path.join(OUTPUT_DIR, "companies.json"),
+                "application/json",
+                filename="companies.json",
+            )
             return
 
         self._send_json(404, {"error": "not found"})
 
-    def do_POST(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/")
-
-        if path != "/api/run":
+    def do_POST(self):
+        if urlparse(self.path).path.rstrip("/") != "/api/run":
             self._send_json(404, {"error": "not found"})
             return
 
         length = int(self.headers.get("Content-Length", 0))
-        raw = self.rfile.read(length)
         try:
-            payload = json.loads(raw.decode("utf-8")) if length else {}
+            payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._send_json(400, {"error": "invalid json"})
             return
 
         mode = payload.get("mode")
         text_input = payload.get("input", "") or ""
-        delay = payload.get("delay", 2.0)
         append_flag = bool(payload.get("append"))
 
         if mode not in ALLOWED_MODES:
@@ -185,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            delay = float(delay)
+            delay = float(payload.get("delay", 2.0))
             if delay < 0:
                 raise ValueError
         except (TypeError, ValueError):
@@ -205,38 +190,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(409, {"error": "job already running"})
                 return
             job.clear()
-            job.state = "running"  # claim now so a rapid second request gets 409
+            job.state = "running"
 
-        args: list[str] = []
-        if mode == "names":
-            names = [line.strip() for line in text_input.splitlines() if line.strip()]
-            args = ["--names", *names]
-        elif mode == "urls":
-            urls = [line.strip() for line in text_input.splitlines() if line.strip()]
-            args = ["--urls", *urls]
-        elif mode == "query":
+        if mode in ("names", "urls"):
+            items = [line.strip() for line in text_input.splitlines() if line.strip()]
+            args = [f"--{mode}", *items]
+        else:
             args = ["--query", text_input.strip()]
 
         args += ["--out", OUTPUT_DIR, "--delay", str(delay)]
         if append_flag:
             args.append("--append")
 
-        thread = threading.Thread(target=_run_scraper, args=(args,), daemon=True)
-        thread.start()
-
+        threading.Thread(target=run_scraper, args=(args,), daemon=True).start()
         self._send_json(200, {"status": "started"})
 
-    def _serve_static(self, filename: str) -> None:
-        file_path = os.path.join(STATIC_DIR, filename)
-        if not os.path.exists(file_path):
-            self._send_json(404, {"error": "file not found"})
-            return
-        with open(file_path, "rb") as fh:
-            body = fh.read()
-        self._send(200, body, "text/html; charset=utf-8")
 
-
-def main() -> None:
+def main():
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Scraper UI running at http://{HOST}:{PORT}")
     print("Press Ctrl+C to stop")

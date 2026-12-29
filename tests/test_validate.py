@@ -1,10 +1,5 @@
-"""Tests for validate.py — URL validation, normalisation, deduplication."""
-
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+import requests
 import validate
 
 
@@ -41,41 +36,32 @@ def test_normalize_strips_fragment():
 
 
 def test_is_reachable_success():
-    mock_response = MagicMock()
-    mock_response.status_code = 200
-    with patch("validate.requests.head", return_value=mock_response):
+    resp = MagicMock(status_code=200)
+    with patch("validate.requests.head", return_value=resp):
         assert validate.is_reachable("https://example.com") is True
 
 
 def test_is_reachable_404():
-    mock_response = MagicMock()
-    mock_response.status_code = 404
-    with patch("validate.requests.head", return_value=mock_response):
+    resp = MagicMock(status_code=404)
+    with patch("validate.requests.head", return_value=resp):
         assert validate.is_reachable("https://example.com") is False
 
 
 def test_is_reachable_network_error():
-    import requests as req
-    with patch("validate.requests.head", side_effect=req.RequestException("timeout")):
+    with patch("validate.requests.head", side_effect=requests.RequestException("timeout")):
         assert validate.is_reachable("https://unreachable.invalid") is False
 
 
 def test_is_reachable_405_falls_back_to_get():
-    head_response = MagicMock()
-    head_response.status_code = 405
-    get_response = MagicMock()
-    get_response.status_code = 200
-    with patch("validate.requests.head", return_value=head_response):
-        with patch("validate.requests.get", return_value=get_response):
-            assert validate.is_reachable("https://example.com") is True
+    head_resp = MagicMock(status_code=405)
+    get_resp = MagicMock(status_code=200)
+    with patch("validate.requests.head", return_value=head_resp), \
+         patch("validate.requests.get", return_value=get_resp):
+        assert validate.is_reachable("https://example.com") is True
 
 
 def test_clean_urls_deduplicates_domains():
-    """clean_urls rejects duplicate domains without making network calls."""
-    valid, rejected = validate.clean_urls([
-        "https://example.com",
-        "https://example.com/page",
-    ])
+    valid, rejected = validate.clean_urls(["https://example.com", "https://example.com/page"])
     assert len(valid) == 1
     assert len(rejected) == 1
 
@@ -87,9 +73,7 @@ def test_clean_urls_rejects_garbage():
 
 
 def test_clean_urls_no_network_call():
-    """clean_urls must not trigger any HTTP requests (reachability removed)."""
-    import requests as req
-    with patch("validate.requests.head", side_effect=AssertionError("network called")):
-        with patch("validate.requests.get", side_effect=AssertionError("network called")):
-            valid, _ = validate.clean_urls(["https://acme.com", "https://beta.io"])
+    with patch("validate.requests.head", side_effect=AssertionError("network called")), \
+         patch("validate.requests.get", side_effect=AssertionError("network called")):
+        valid, _ = validate.clean_urls(["https://acme.com", "https://beta.io"])
     assert len(valid) == 2

@@ -1,72 +1,69 @@
-"""Alternative company sources: Wikidata and Wikipedia (no API key needed)."""
-
 import time
-
 import requests
+from fetch import HEADERS
 from log import get_logger
 
 logger = get_logger()
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; CompanyScraper/1.0)"}
 TIMEOUT = 10
 
 
 def _get_json(url, params=None):
-    for attempt in range(2):
+    for _ in range(2):
         try:
             r = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
             if r.status_code == 429:
-                retry = int(r.headers.get("Retry-After", "2"))
-                logger.warning("Rate limited, sleeping %ss", retry)
-                time.sleep(retry)
+                wait = int(r.headers.get("Retry-After", "2"))
+                logger.warning("Rate limited, sleeping %ss", wait)
+                time.sleep(wait)
                 continue
             r.raise_for_status()
             return r.json()
-        except requests.RequestException as error:
-            logger.warning("Request failed %s: %s", url, error)
+        except (requests.RequestException, ValueError) as e:
+            logger.warning("Request failed %s: %s", url, e)
             return None
     return None
 
 
 def wikidata(name):
-    """Return {name, website, description, founded} from Wikidata, else {}."""
     data = _get_json(
         "https://www.wikidata.org/w/api.php",
-        {"action": "wbsearchentities", "search": name, "language": "en",
-         "format": "json", "type": "item"},
+        {"action": "wbsearchentities", "search": name, "language": "en", "format": "json", "type": "item"},
     )
     if not data or not data.get("search"):
         return {}
+
     qid = data["search"][0]["id"]
     entity = _get_json(f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json")
-    if not entity:
+    ent = (entity or {}).get("entities", {}).get(qid)
+    if not ent:
         return {}
-    ent = entity["entities"][qid]
+
     claims = ent.get("claims", {})
 
-    def first(prop, key="id"):
+    def first(prop, key=None):
         for c in claims.get(prop, []):
-            dv = c["mainsnak"].get("datavalue", {}).get("value")
-            if dv is not None:
-                return dv if key == "id" or not isinstance(dv, dict) else dv.get(key)
+            val = c.get("mainsnak", {}).get("datavalue", {}).get("value")
+            if val is not None:
+                return val.get(key) if key and isinstance(val, dict) else val
         return None
 
-    founded = first("P571", key="time")
+    # P571 = inception date, P856 = official website
+    founded = first("P571", "time")
     return {
         "name": ent.get("labels", {}).get("en", {}).get("value", ""),
-        "website": first("P856"),
+        "website": first("P856") or "",
         "description": ent.get("descriptions", {}).get("en", {}).get("value", ""),
         "founded": str(founded).lstrip("+")[:4] if founded else "",
     }
 
 
 def wikipedia(name):
-    """Return {description} from Wikipedia intro, else {}."""
     data = _get_json(
         "https://en.wikipedia.org/w/api.php",
-        {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
-         "titles": name, "format": "json"},
+        {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "titles": name, "format": "json"},
     )
-    if not data:
+    pages = (data or {}).get("query", {}).get("pages", {})
+    if not pages:
         return {}
-    page = next(iter(data["query"]["pages"].values()))
-    return {"description": page.get("extract", "")[:500]}
+    extract = next(iter(pages.values())).get("extract", "")
+    return {"description": extract[:500]} if extract else {}
